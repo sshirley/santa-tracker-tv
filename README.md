@@ -36,7 +36,7 @@ You need a computer on the same Wi-Fi network as the TV.
 
 ### 1. Get the APK
 
-Download `santa-tracker-tv.apk` from the latest [release](../../releases), or from the newest successful run on the [Actions](../../actions) tab (the `santa-tracker-tv-apk` artifact, which downloads as a zip).
+Download `santa-tracker-tv.apk` from the [latest release](../../releases/latest), or from the newest successful run on the [Actions](../../actions) tab (the `santa-tracker-tv-apk` artifact, which downloads as a zip).
 
 ### 2. Turn on developer options on the TV
 
@@ -74,7 +74,7 @@ You need JDK 17 and the Android SDK (Android Studio includes both).
 
 To try it without a TV, create an **Android TV (1080p)** emulator in Android Studio's Device Manager and run the `app` configuration.
 
-Every push to `main` is built by GitHub Actions. Pushing a tag such as `v0.1.0` publishes the APK as a release.
+Every push to `main` is built and tested by GitHub Actions, and the APK is published as a new release.
 
 ## How it works
 

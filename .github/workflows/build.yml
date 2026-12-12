@@ -35,9 +35,13 @@ jobs:
           name: santa-tracker-tv-apk
           path: santa-tracker-tv.apk
 
+      # Every push to main publishes a release, so the newest APK is always at releases/latest.
       - name: Publish release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('build-{0}', github.run_number) }}
+          name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('Santa Tracker TV build {0}', github.run_number) }}
+          target_commitish: ${{ github.sha }}
           files: santa-tracker-tv.apk
-          generate_release_notes: true
+          make_latest: true
