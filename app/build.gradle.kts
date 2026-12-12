@@ -13,8 +13,10 @@ android {
         // Android TV OS 11 is API 30; 26 keeps older TV boxes working too.
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "0.5.0"
+        versionCode = 6
+        versionName = "0.6.0"
+        // ARM for TV boxes, x86_64 for the emulator. Keeps the APK smaller.
+        ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86_64") }
     }
 
     // CI signs with a stable key from GitHub secrets, so each new APK installs over the last one.
@@ -63,5 +65,6 @@ dependencies {
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.activity:activity-compose:1.9.3")
-    implementation("androidx.webkit:webkit:1.12.1")
+    // MapLibre Native, globe pre-release, OpenGL ES renderer (the default artifact needs Vulkan).
+    implementation("org.maplibre.gl:android-sdk-opengl:2026.11.2-globe")
 }

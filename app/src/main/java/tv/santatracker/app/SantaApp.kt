@@ -35,6 +35,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -69,8 +70,19 @@ fun SantaApp(tracker: Tracker, land: Land) {
     var now by remember { mutableLongStateOf(clock.now()) }
     var showDebug by remember { mutableStateOf(false) }
     var span by remember { mutableFloatStateOf(70f) }
+    val context = LocalContext.current
     var use3d by remember { mutableStateOf(true) }
-    var globeStatus by remember { mutableStateOf<GlobeStatus>(GlobeStatus.Loading) }
+    // If the native 3D map was starting when the app last died, start on the 2D map this time.
+    var globeStatus by remember {
+        mutableStateOf<GlobeStatus>(
+            if (nativeMapCrashedLastTime(context)) {
+                clearNativeMapCrashFlag(context)
+                GlobeStatus.Failed("the 3D map stopped the app last time; choose 3D view to try again")
+            } else GlobeStatus.Loading
+        )
+    }
+    // After a failure, choosing "3D view" again shows the 3D map even if the screen check fails.
+    var forceGlobe by remember { mutableStateOf(false) }
     var zoom3d by remember { mutableFloatStateOf(7f) }
 
     LaunchedEffect(Unit) {
@@ -119,7 +131,7 @@ fun SantaApp(tracker: Tracker, land: Land) {
                 is SantaState.Countdown -> CountdownScreen(tracker, land, state)
                 is SantaState.Flying -> TrackerScreen(
                     tracker, land, state, span,
-                    use3d = use3d, globeStatus = globeStatus, zoom3d = zoom3d,
+                    use3d = use3d, globeStatus = globeStatus, zoom3d = zoom3d, verify3d = !forceGlobe,
                     onGlobeStatus = { globeStatus = it },
                 )
                 is SantaState.Landed -> LandedScreen(land, tracker, state)
@@ -160,11 +172,25 @@ fun SantaApp(tracker: Tracker, land: Land) {
                     val requester = remember { FocusRequester() }
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         if (state is SantaState.Flying) {
+                            val failed3d = use3d && globeStatus is GlobeStatus.Failed
                             TvButton(
-                                if (use3d) "2D map" else "3D view",
+                                when {
+                                    failed3d -> "Try 3D again"
+                                    use3d -> "2D map"
+                                    else -> "3D view"
+                                },
                                 onClick = {
-                                    use3d = !use3d
-                                    if (use3d) globeStatus = GlobeStatus.Loading
+                                    if (failed3d) {
+                                        // Second try: show the 3D map whatever the screen check says.
+                                        forceGlobe = true
+                                        globeStatus = GlobeStatus.Loading
+                                    } else {
+                                        use3d = !use3d
+                                        if (use3d) {
+                                            forceGlobe = forceGlobe || globeStatus is GlobeStatus.Failed
+                                            globeStatus = GlobeStatus.Loading
+                                        }
+                                    }
                                 },
                             )
                         }
@@ -272,18 +298,19 @@ private fun TrackerScreen(
     use3d: Boolean,
     globeStatus: GlobeStatus,
     zoom3d: Float,
+    verify3d: Boolean,
     onGlobeStatus: (GlobeStatus) -> Unit,
 ) {
     Box(Modifier.fillMaxSize()) {
         var globeDiag by remember { mutableStateOf("") }
         val showGlobe = use3d && globeStatus !is GlobeStatus.Failed
         if (showGlobe) {
-            GlobeView(state, zoom3d, onGlobeStatus, { globeDiag = it }, Modifier.fillMaxSize())
-            // The page tries several 3D modes (up to ~2 minutes); if it never answers, use the 2D map.
+            NativeGlobeView(state, zoom3d, verify3d, onGlobeStatus, { globeDiag = it }, Modifier.fillMaxSize())
+            // If the map never draws, use the 2D map.
             val currentStatus by rememberUpdatedState(globeStatus)
             LaunchedEffect(Unit) {
-                delay(150_000)
-                if (currentStatus is GlobeStatus.Loading) onGlobeStatus(GlobeStatus.Failed("no answer from the 3D page"))
+                delay(60_000)
+                if (currentStatus is GlobeStatus.Loading) onGlobeStatus(GlobeStatus.Failed("the 3D map did not start drawing"))
             }
         } else {
             WorldMap(
@@ -302,7 +329,7 @@ private fun TrackerScreen(
                 use3d && globeStatus is GlobeStatus.Failed ->
                     Text("3D view unavailable (${globeStatus.reason}), showing the 2D map", color = Gold, fontSize = 18.sp)
             }
-            // Diagnostics while testing the 3D view: WebView version, GPU, mode, tiles, errors.
+            // Diagnostics while testing the 3D view: map engine, tiles, frames, screen check, errors.
             if (use3d && globeDiag.isNotEmpty()) {
                 Text(globeDiag, color = Muted, fontSize = 14.sp, lineHeight = 17.sp)
             }

@@ -3,12 +3,12 @@
 An open-source Santa tracker for Android TV and Google TV, built for the living room.
 
 - **Countdown** to Santa's takeoff from the North Pole, with the time he should reach your area.
-- **3D fly-over** on Christmas Eve: a tilted globe with satellite imagery and terrain, with the camera chasing Santa's sleigh and reindeer.
+- **3D fly-over** on Christmas Eve: a tilted globe with satellite imagery, with the camera chasing Santa's sleigh and reindeer.
 - **2D map** that works offline, with Santa's trail, the stops he has visited and the next stop. The app switches to it automatically if the 3D view can't run.
 - **Where he is now:** the current or next stop, arrival time, presents delivered and distance flown.
 - **Test clock** to jump to takeoff, skip ahead or speed time up, so you can try it before Dec 24.
 
-The route and the 2D map ship inside the app and work offline. The 3D view needs an internet connection for imagery and terrain. The route includes a stop in Kilkenny, Ireland.
+The route and the 2D map ship inside the app and work offline. The 3D view needs an internet connection for satellite imagery. The route includes a stop in Kilkenny, Ireland.
 
 This is an unofficial fan project. It is not affiliated with Google, NORAD or the US Department of Defense.
 
@@ -102,21 +102,23 @@ The key alias is `santa`. To make a new key: `keytool -genkeypair -keystore sant
 | --- | --- |
 | Route parsing, Santa's position, debug clock | `core/` (plain Kotlin, unit-tested) |
 | TV screens (Jetpack Compose) | `app/src/main/java/tv/santatracker/app/` |
-| 3D fly-over page (MapLibre GL JS in a WebView) | `app/src/main/assets/globe/` |
+| 3D fly-over (MapLibre Native) | `app/src/main/java/tv/santatracker/app/NativeGlobeView.kt` |
 | Santa's route | `app/src/main/assets/route.tsv` |
 | World land outlines | `app/src/main/assets/land.txt` |
 | Script that rebuilds both data files | `tools/prepare_data.py` |
 
 Santa takes off at 10:00 UTC on Dec 24 and lands back home 25 hours later, at 11:00 UTC on Dec 25. Between stops his position is interpolated, so the map moves smoothly. The app uses the same route every year.
 
-### Why MapLibre GL JS for the 3D view
+### Why MapLibre Native for the 3D view
 
-It is the free, open-source option that offers a globe, 3D terrain and a tilted chase camera without an account or API key. It runs in Android's WebView, which needs WebGL 2. If the TV's WebView can't run it, the app shows the 2D map instead. To test the 3D page on a computer, serve `app/src/main/assets/globe/` with any static web server and call `santa.update(...)` from the browser console.
+It is the free, open-source map engine that offers a globe and a tilted chase camera without an account or API key. The app uses its globe pre-release with the OpenGL ES renderer. It draws on its own surface, straight to the screen. An earlier version used MapLibre GL JS in a WebView, but some TV boxes (such as the Vodafone TV box with a VideoCore VI GPU) render WebGL without ever showing it.
+
+After the map starts, the app reads back what is on screen. If the map is not visible, or the map stopped the app last time, it shows the 2D map and a "Try 3D again" button, which shows the 3D map without the check.
 
 ## Credits and licenses
 
 - The code is licensed under the [Apache License 2.0](LICENSE).
 - Santa's route is derived from the route file used by Google's open-source [Santa Tracker](https://github.com/google/santa-tracker-web) (code under Apache 2.0). The route file has no separate license statement; see [NOTICE](NOTICE). Photos and other media from that file are not included.
 - Land outlines come from [Natural Earth](https://www.naturalearthdata.com) (public domain).
-- The 3D view uses [MapLibre GL JS](https://maplibre.org) (BSD 3-Clause), [Sentinel-2 cloudless](https://s2maps.eu) imagery by EOX (CC BY-NC-SA 4.0, non-commercial) and [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) from Mapzen on AWS.
+- The 3D view uses [MapLibre Native](https://maplibre.org) (BSD 2-Clause) and [Sentinel-2 cloudless](https://s2maps.eu) imagery by EOX (CC BY-NC-SA 4.0, non-commercial).
 - The sleigh and reindeer are an original drawing made for this project.

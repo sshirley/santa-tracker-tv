@@ -1,8 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- The 3D view loads satellite imagery and terrain tiles. -->
+    <!-- The 3D view loads satellite imagery tiles. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- The map library asks for location; this app never uses it. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" tools:node="remove" />
 
     <!-- Runs on TVs and phones; neither leanback nor a touchscreen is required. -->
     <uses-feature
