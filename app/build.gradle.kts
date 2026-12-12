@@ -13,11 +13,28 @@ android {
         // Android TV OS 11 is API 30; 26 keeps older TV boxes working too.
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
+    }
+
+    // CI signs with a stable key from GitHub secrets, so each new APK installs over the last one.
+    // Without the secrets (local builds), Android's default debug key is used.
+    val stableStore = System.getenv("SIGNING_STORE_FILE")
+    signingConfigs {
+        if (stableStore != null) {
+            create("stable") {
+                storeFile = file(stableStore)
+                storePassword = System.getenv("SIGNING_STORE_PASSWORD")
+                keyAlias = System.getenv("SIGNING_KEY_ALIAS") ?: "santa"
+                keyPassword = System.getenv("SIGNING_STORE_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
+        debug {
+            if (stableStore != null) signingConfig = signingConfigs.getByName("stable")
+        }
         release {
             isMinifyEnabled = false
         }

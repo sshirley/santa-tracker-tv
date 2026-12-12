@@ -59,6 +59,12 @@ adb install -r santa-tracker-tv.apk
 
 The TV asks you to allow debugging the first time. Select **Allow**.
 
+To update later, run the same `adb install -r` command with the new APK. Builds made with the signing secrets below install over each other. If the TV reports `INSTALL_FAILED_UPDATE_INCOMPATIBLE`, the installed copy was signed with a different key: uninstall it once, then install again.
+
+```sh
+adb uninstall io.github.sshirley.santatracker
+```
+
 **Santa Tracker TV** then appears in the apps row on the home screen. If it is not on the home row, look under **Apps > See all apps**.
 
 ### Alternative: install without a computer
@@ -78,6 +84,17 @@ You need JDK 17 and the Android SDK (Android Studio includes both).
 To try it without a TV, create an **Android TV (1080p)** emulator in Android Studio's Device Manager and run the `app` configuration.
 
 Every push to `main` is built and tested by GitHub Actions, and the APK is published as a new release.
+
+### Signing key for CI
+
+CI signs APKs with a key stored in two repository secrets (**Settings > Secrets and variables > Actions**):
+
+| Secret | Value |
+| --- | --- |
+| `SIGNING_KEYSTORE_BASE64` | The keystore file, base64-encoded on one line |
+| `SIGNING_STORE_PASSWORD` | The keystore and key password |
+
+The key alias is `santa`. To make a new key: `keytool -genkeypair -keystore santa.keystore -alias santa -keyalg RSA -keysize 2048 -validity 10000`, then `base64 -w0 santa.keystore`. Keep a copy of the keystore: a new key means uninstalling the app once.
 
 ## How it works
 
