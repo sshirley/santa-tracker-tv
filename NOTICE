@@ -1,0 +1,18 @@
+Santa Tracker TV
+Copyright 2026 The Santa Tracker TV authors
+
+This product includes data derived from Google's open-source Santa Tracker
+(https://github.com/google/santa-tracker-web, Apache License 2.0, Copyright
+Google LLC). The route file itself is hosted by that project at
+https://firebasestorage.googleapis.com/v0/b/santa-tracker-firebase.appspot.com/o/route%2Fsanta_en.json
+and carries no separate license statement.
+  - app/src/main/assets/route.tsv: Santa's stops, arrival and departure
+    times and present counts, trimmed from Google's santa_en.json route file.
+  - The Dec 24 10:00 UTC takeoff time follows Google's Santa Tracker schedule.
+
+This product includes map data from Natural Earth
+(https://www.naturalearthdata.com), which is in the public domain.
+  - app/src/main/assets/land.txt
+
+This project is not affiliated with or endorsed by Google, NORAD or the
+United States Department of Defense.
