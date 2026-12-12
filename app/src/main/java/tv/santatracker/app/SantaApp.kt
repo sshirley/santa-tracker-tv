@@ -22,6 +22,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -36,6 +37,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
@@ -123,6 +125,17 @@ fun SantaApp(tracker: Tracker, land: Land) {
                 is SantaState.Landed -> LandedScreen(land, tracker, state)
             }
 
+            // Top-right: shown while the test clock is not the real time.
+            if (!clock.isReal) {
+                Text(
+                    "TEST TIME  ${localDate(now)} ${localTime(now)}  x${clock.speed.toInt()}",
+                    color = Gold, fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(horizontal = SafeHorizontal, vertical = SafeVertical),
+                )
+            }
+
             // Bottom-right: test clock controls.
             Column(
                 Modifier
@@ -130,13 +143,6 @@ fun SantaApp(tracker: Tracker, land: Land) {
                     .padding(horizontal = SafeHorizontal, vertical = SafeVertical),
                 horizontalAlignment = Alignment.End,
             ) {
-                if (!clock.isReal) {
-                    Text(
-                        "TEST TIME  ${localDate(now)} ${localTime(now)}  x${clock.speed.toInt()}",
-                        color = Gold, fontSize = 18.sp, fontWeight = FontWeight.Bold,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                }
                 if (showDebug) {
                     DebugPanel(
                         onTakeoffSoon = { act { setTime(tracker.takeoffMillis(yearOf(now)) - 10_000) } },
@@ -272,6 +278,12 @@ private fun TrackerScreen(
         val showGlobe = use3d && globeStatus !is GlobeStatus.Failed
         if (showGlobe) {
             GlobeView(state, zoom3d, onGlobeStatus, Modifier.fillMaxSize())
+            // The page tries several 3D modes (up to ~2 minutes); if it never answers, use the 2D map.
+            val currentStatus by rememberUpdatedState(globeStatus)
+            LaunchedEffect(Unit) {
+                delay(150_000)
+                if (currentStatus is GlobeStatus.Loading) onGlobeStatus(GlobeStatus.Failed("no answer from the 3D page"))
+            }
         } else {
             WorldMap(
                 land, tracker.route, centerLat = state.lat, centerLng = state.lng, spanDegrees = span,
@@ -302,12 +314,15 @@ private fun TrackerScreen(
             InfoCard(Modifier.weight(1.4f)) {
                 if (state.atStop) {
                     Label("Delivering presents in")
-                    Big(state.previous.label)
-                    Small("Next: ${state.next.label}")
+                    Big(state.previous.city)
+                    Small(state.previous.region)
+                    Small("Next stop: ${state.next.label}")
                 } else {
                     Label("Flying to")
-                    Big(state.next.label)
-                    Small("Arrives in ${formatShortDuration(state.millisToNext)}  ·  Last stop: ${state.previous.label}")
+                    Big(state.next.city)
+                    Small(state.next.region)
+                    Small("Arrives in ${formatShortDuration(state.millisToNext)}")
+                    Small("Last stop: ${state.previous.label}")
                 }
             }
             InfoCard(Modifier.weight(1f)) {
@@ -356,7 +371,13 @@ private fun InfoCard(modifier: Modifier = Modifier, content: @Composable () -> U
 @Composable private fun Label(text: String) = Text(text, color = Muted, fontSize = 20.sp)
 
 @Composable private fun Big(text: String) =
-    Text(text, color = Snow, fontSize = 40.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+    Text(
+        text, color = Snow, fontSize = 40.sp, fontWeight = FontWeight.Bold,
+        maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+    )
 
-@Composable private fun Small(text: String) = Text(text, color = Snow, fontSize = 20.sp, maxLines = 1)
+@Composable private fun Small(text: String) {
+    if (text.isBlank()) return
+    Text(text, color = Snow, fontSize = 20.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+}
 

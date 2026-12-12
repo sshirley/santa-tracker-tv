@@ -15,11 +15,15 @@
     console.log('globe status: ' + status);
   }
 
-  function hasWebGL2() {
-    try { return !!document.createElement('canvas').getContext('webgl2'); } catch (e) { return false; }
+  function hasWebGL() {
+    try {
+      var c = document.createElement('canvas');
+      return !!(c.getContext('webgl2') || c.getContext('webgl'));
+    } catch (e) { return false; }
   }
 
-  if (!hasWebGL2()) { report('error:WebGL 2 is not available'); return; }
+  if (!hasWebGL()) { report('error:WebGL is not available in this TV\'s WebView'); return; }
+  if (typeof maplibregl === 'undefined') { report('error:the map library did not load (WebView too old?)'); return; }
 
   // ---- Sleigh and reindeer: an original drawing, facing right. ----
   var SLEIGH_SVG =
@@ -56,82 +60,211 @@
       '</g>';
   }
 
-  var map;
-  try {
-    map = new maplibregl.Map({
-      container: 'map',
-      attributionControl: { compact: true },
-      interactive: false,
-      center: [168, 80],
-      zoom: 3,
-      pitch: 70,
-      maxPitch: 80,
-      fadeDuration: 0,
-      style: {
-        version: 8,
-        projection: { type: 'globe' },
-        sky: {
-          'sky-color': '#071428',
-          'horizon-color': '#2a4f80',
-          'sky-horizon-blend': 0.5,
-          'fog-color': '#0e2342',
-          'horizon-fog-blend': 0.3,
-          'fog-ground-blend': 0.92,
-          'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, 4, 0.8, 6, 0.25, 8, 0.1]
-        },
-        sources: {
-          satellite: {
-            type: 'raster',
-            tiles: ['https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/{z}/{y}/{x}.jpg'],
-            tileSize: 256,
-            maxzoom: 15,
-            attribution: 'Sentinel-2 cloudless 2020 by <a href="https://s2maps.eu">EOX IT Services GmbH</a> (contains modified Copernicus Sentinel data 2020)'
-          },
-          terrain: {
-            type: 'raster-dem',
-            tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],
-            tileSize: 256,
-            maxzoom: 12,
-            encoding: 'terrarium',
-            attribution: 'Terrain: <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Mapzen, AWS Terrain Tiles</a>'
-          }
-        },
-        layers: [
-          { id: 'background', type: 'background', paint: { 'background-color': '#0d2a4d' } },
-          { id: 'satellite', type: 'raster', source: 'satellite', paint: { 'raster-fade-duration': 0 } }
-        ],
-        terrain: { source: 'terrain', exaggeration: 2.0 }
-      }
-    });
-  } catch (e) {
-    report('error:' + e.message);
-    return;
+
+  // ---- Diagnostics: shown in a corner of the page and sent to the app. ----
+  var diag = {
+    chrome: (navigator.userAgent.match(/Chrome\/([\d.]+)/) || [])[1] || 'unknown',
+    gl: 'unknown', stage: '-', tilesOk: 0, tilesFailed: 0, terrainOk: 0, terrainFailed: 0, frames: 0, lastError: ''
+  };
+  var diagEl = document.createElement('div');
+  diagEl.style.cssText = 'position:absolute;top:8px;left:50%;transform:translateX(-50%);z-index:3;color:#cfd8dc;' +
+    'font:13px monospace;text-align:center;text-shadow:0 0 3px #000;pointer-events:none;white-space:pre';
+  document.body.appendChild(diagEl);
+  function diagText() {
+    return 'WebView ' + diag.chrome + ' | ' + diag.gl + '\n' + 'mode ' + diag.stage +
+      ' | imagery ' + diag.tilesOk + ' ok/' + diag.tilesFailed + ' failed' +
+      ' | terrain ' + diag.terrainOk + '/' + diag.terrainFailed + ' | frames ' + diag.frames +
+      (diag.lastError ? '\n' + diag.lastError : '');
+  }
+  setInterval(function () {
+    diagEl.textContent = diagText();
+  }, 1000);
+  window.addEventListener('error', function (e) { diag.lastError = 'js: ' + (e.message || e); });
+
+  (function probeGL() {
+    try {
+      var c = document.createElement('canvas');
+      var gl = c.getContext('webgl2') || c.getContext('webgl');
+      if (!gl) { diag.gl = 'no WebGL'; return; }
+      var ext = gl.getExtension('WEBGL_debug_renderer_info');
+      diag.gl = (gl instanceof WebGL2RenderingContext ? 'WebGL2 ' : 'WebGL1 ') +
+        (ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
+    } catch (e) { diag.gl = 'probe failed: ' + e.message; }
+  })();
+
+  // Tried in order. Each later mode asks less of the TV's graphics chip.
+  var STAGES = [
+    { name: 'globe+terrain', globe: true, terrain: true },
+    { name: 'globe', globe: true, terrain: false },
+    { name: 'flat+terrain', globe: false, terrain: true },
+    { name: 'flat', globe: false, terrain: false }
+  ];
+
+  function buildStyle(stage) {
+    var style = {
+      version: 8,
+      sky: {
+        'sky-color': '#071428',
+        'horizon-color': '#2a4f80',
+        'sky-horizon-blend': 0.5,
+        'fog-color': '#0e2342',
+        'horizon-fog-blend': 0.3,
+        'fog-ground-blend': 0.92,
+        'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, 4, 0.8, 6, 0.25, 8, 0.1]
+      },
+      sources: {
+        satellite: {
+          type: 'raster',
+          tiles: ['https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/{z}/{y}/{x}.jpg'],
+          tileSize: 256,
+          maxzoom: 15,
+          attribution: 'Sentinel-2 cloudless 2020 by <a href="https://s2maps.eu">EOX IT Services GmbH</a> (contains modified Copernicus Sentinel data 2020)'
+        }
+      },
+      layers: [
+        { id: 'background', type: 'background', paint: { 'background-color': '#0d2a4d' } },
+        { id: 'satellite', type: 'raster', source: 'satellite', paint: { 'raster-fade-duration': 0 } }
+      ]
+    };
+    if (stage.globe) style.projection = { type: 'globe' };
+    if (stage.terrain) {
+      style.sources.terrain = {
+        type: 'raster-dem',
+        tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],
+        tileSize: 256,
+        maxzoom: 12,
+        encoding: 'terrarium',
+        attribution: 'Terrain: <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Mapzen, AWS Terrain Tiles</a>'
+      };
+      style.terrain = { source: 'terrain', exaggeration: 2.0 };
+    }
+    return style;
   }
 
-  var loaded = false;
-  var loadTimer = setTimeout(function () { if (!loaded) report('error:map did not load in time'); }, 30000);
-  map.on('load', function () { loaded = true; clearTimeout(loadTimer); report('ready'); });
-  map.on('error', function (e) {
-    // Tile errors (offline, a missing tile) are not fatal; the globe keeps working.
-    if (!loaded && e && e.error && !e.tile && !e.sourceId) report('error:' + e.error.message);
-  });
+  /** True if the map canvas really shows something (not an empty, transparent canvas). */
+  function canvasHasContent() {
+    try {
+      var src = map.getCanvas();
+      var w = 48, h = 27;
+      var tmp = document.createElement('canvas');
+      tmp.width = w; tmp.height = h;
+      var t = tmp.getContext('2d');
+      t.drawImage(src, 0, 0, w, h);
+      var d = t.getImageData(0, 0, w, h).data, lit = 0;
+      for (var i = 0; i < d.length; i += 4) {
+        if (d[i + 3] > 0 && d[i] + d[i + 1] + d[i + 2] > 15) lit++;
+      }
+      return lit > w * h * 0.3;
+    } catch (e) {
+      diag.lastError = 'check: ' + e.message;
+      return true; // cannot check; assume it works
+    }
+  }
 
-  // ---- Markers ----
+  var map = null;
+  var loaded = false;
+  var stageIndex = 0;
+
+  function start() {
+    if (stageIndex >= STAGES.length) {
+      report('error:the TV could not draw the 3D map (WebView ' + diag.chrome + ', ' + diag.gl + ')');
+      return;
+    }
+    var stage = STAGES[stageIndex];
+    diag.stage = stage.name;
+    loaded = false;
+    try {
+      map = new maplibregl.Map({
+        container: 'map',
+        attributionControl: { compact: true },
+        interactive: false,
+        center: current ? [current.lng, current.lat] : [168, 80],
+        zoom: 3,
+        pitch: 70,
+        maxPitch: 80,
+        fadeDuration: 0,
+        canvasContextAttributes: { preserveDrawingBuffer: true, powerPreference: 'default' },
+        style: buildStyle(stage)
+      });
+    } catch (e) {
+      diag.lastError = stage.name + ': ' + e.message;
+      stageIndex++;
+      start();
+      return;
+    }
+
+    var thisMap = map;
+    var settled = false;
+    function giveUp(why) {
+      if (settled || thisMap !== map) return;
+      settled = true;
+      diag.lastError = stage.name + ': ' + why;
+      removeMarkers();
+      try { thisMap.remove(); } catch (e) { /* ignore */ }
+      map = null;
+      stageIndex++;
+      start();
+    }
+    function verify() {
+      if (settled || thisMap !== map) return;
+      if (canvasHasContent()) {
+        settled = true;
+        loaded = true;
+        report('ready');
+      } else {
+        giveUp('nothing was drawn');
+      }
+    }
+
+    map.on('render', function () { diag.frames++; });
+    map.on('webglcontextlost', function () { giveUp('graphics context lost'); });
+    map.on('data', function (e) {
+      if (e.dataType === 'source' && e.tile) {
+        if (e.sourceId === 'satellite') diag.tilesOk++;
+        if (e.sourceId === 'terrain') diag.terrainOk++;
+      }
+    });
+    map.on('error', function (e) {
+      var msg = (e && e.error && e.error.message) || 'unknown error';
+      if (e && e.sourceId === 'satellite') { diag.tilesFailed++; return; }
+      if (e && e.sourceId === 'terrain') { diag.terrainFailed++; return; }
+      diag.lastError = stage.name + ': ' + msg;
+    });
+    map.on('load', function () {
+      addMarkers();
+      // Give the first frames time to draw, then check the canvas really shows something.
+      setTimeout(verify, 4000);
+    });
+    setTimeout(function () { if (!settled) giveUp('did not load in 25 s'); }, 25000);
+  }
+
+  // ---- Markers (re-created for each map attempt) ----
   var sleighEl = document.createElement('div');
   sleighEl.className = 'sleigh';
   sleighEl.innerHTML = '<div class="bob"><div class="sleigh-inner">' + SLEIGH_SVG + '</div></div>';
   var sleighInner = sleighEl.querySelector('.sleigh-inner');
-  var sleigh = new maplibregl.Marker({ element: sleighEl, anchor: 'left', offset: [-66, 0] })
-    .setLngLat([168, 84]).addTo(map);
-
   var nextEl = document.createElement('div');
   nextEl.className = 'stop-label';
-  var nextMarker = new maplibregl.Marker({ element: nextEl, anchor: 'left', offset: [-11, 0] })
-    .setLngLat([0, 0]).addTo(map);
-
+  var sleigh = null, nextMarker = null;
   var visitedMarkers = {};
+
+  function addMarkers() {
+    sleigh = new maplibregl.Marker({ element: sleighEl, anchor: 'left', offset: [-66, 0] })
+      .setLngLat(current ? [current.lng, current.lat] : [168, 84]).addTo(map);
+    nextMarker = new maplibregl.Marker({ element: nextEl, anchor: 'left', offset: [-11, 0] })
+      .setLngLat(lastNext || [0, 0]).addTo(map);
+  }
+  function removeMarkers() {
+    if (sleigh) sleigh.remove();
+    if (nextMarker) nextMarker.remove();
+    Object.keys(visitedMarkers).forEach(function (k) { visitedMarkers[k].remove(); });
+    sleigh = nextMarker = null;
+    visitedMarkers = {};
+  }
+  var lastNext = null;
+
   function markVisited(id, lng, lat) {
-    if (visitedMarkers[id]) return;
+    if (!map || !loaded || visitedMarkers[id]) return;
     var el = document.createElement('div');
     el.className = 'visited';
     visitedMarkers[id] = new maplibregl.Marker({ element: el }).setLngLat([lng, lat]).addTo(map);
@@ -170,10 +303,10 @@
       zoom += (targetZoom - zoom) * 0.06;
       camBearing = wrap(camBearing + wrap(heading - SIDE_ANGLE - camBearing) * 0.02);
 
-      if (loaded) {
+      if (map && loaded) {
         map.jumpTo({ center: [current.lng, current.lat], zoom: zoom, bearing: camBearing, pitch: 70 });
       }
-      sleigh.setLngLat([current.lng, current.lat]);
+      if (sleigh) sleigh.setLngLat([current.lng, current.lat]);
       // Screen angle of travel = heading - camera bearing (clockwise from up). The drawing faces right (90).
       var rot = wrap(heading - camBearing) - 90;
       sleighInner.style.transform = 'rotate(' + rot.toFixed(1) + 'deg)';
@@ -204,6 +337,13 @@
   }
   requestAnimationFrame(drawSnow);
 
+  // ---- Start once the page has a real size (the WebView can start at 0 x 0) ----
+  (function waitForSize() {
+    if (window.innerWidth > 10 && window.innerHeight > 10) start();
+    else setTimeout(waitForSize, 200);
+  })();
+  window.addEventListener('resize', function () { if (map) map.resize(); });
+
   // ---- API for the app ----
   window.santa = {
     /**
@@ -218,7 +358,8 @@
         if (Math.abs(dLat) + Math.abs(dLng) > 0.0005) heading = bearingTo(lat, lng, nextLat, nextLng);
       }
       targetZoom = zoomLevel;
-      nextMarker.setLngLat([nextLng, nextLat]);
+      lastNext = [nextLng, nextLat];
+      if (nextMarker) nextMarker.setLngLat(lastNext);
       nextEl.textContent = atStop ? '' : nextName;
       nextEl.style.display = atStop ? 'none' : '';
       if (prevId && prevId !== 'takeoff') markVisited(prevId, prevLng, prevLat);

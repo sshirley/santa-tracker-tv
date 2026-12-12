@@ -13,8 +13,8 @@ android {
         // Android TV OS 11 is API 30; 26 keeps older TV boxes working too.
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 4
+        versionName = "0.4.0"
     }
 
     // CI signs with a stable key from GitHub secrets, so each new APK installs over the last one.
