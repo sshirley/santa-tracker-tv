@@ -69,6 +69,7 @@
   var diagEl = document.createElement('div');
   diagEl.style.cssText = 'position:absolute;top:8px;left:50%;transform:translateX(-50%);z-index:3;color:#cfd8dc;' +
     'font:13px monospace;text-align:center;text-shadow:0 0 3px #000;pointer-events:none;white-space:pre';
+  diagEl.style.display = 'none'; // the app shows these natively; set to '' to see them in a browser
   document.body.appendChild(diagEl);
   function diagText() {
     return 'WebView ' + diag.chrome + ' | ' + diag.gl + '\n' + 'mode ' + diag.stage +
@@ -78,6 +79,7 @@
   }
   setInterval(function () {
     diagEl.textContent = diagText();
+    try { if (window.Android && Android.onDiag) Android.onDiag(diagText()); } catch (e) { /* ignore */ }
   }, 1000);
   window.addEventListener('error', function (e) { diag.lastError = 'js: ' + (e.message || e); });
 
@@ -249,9 +251,9 @@
   var visitedMarkers = {};
 
   function addMarkers() {
-    sleigh = new maplibregl.Marker({ element: sleighEl, anchor: 'left', offset: [-66, 0] })
+    sleigh = new maplibregl.Marker({ element: sleighEl, anchor: 'left', offset: [-66, 0], opacity: '1', opacityWhenCovered: '1' })
       .setLngLat(current ? [current.lng, current.lat] : [168, 84]).addTo(map);
-    nextMarker = new maplibregl.Marker({ element: nextEl, anchor: 'left', offset: [-11, 0] })
+    nextMarker = new maplibregl.Marker({ element: nextEl, anchor: 'left', offset: [-11, 0], opacity: '1', opacityWhenCovered: '1' })
       .setLngLat(lastNext || [0, 0]).addTo(map);
   }
   function removeMarkers() {
@@ -267,7 +269,7 @@
     if (!map || !loaded || visitedMarkers[id]) return;
     var el = document.createElement('div');
     el.className = 'visited';
-    visitedMarkers[id] = new maplibregl.Marker({ element: el }).setLngLat([lng, lat]).addTo(map);
+    visitedMarkers[id] = new maplibregl.Marker({ element: el, opacityWhenCovered: '1' }).setLngLat([lng, lat]).addTo(map);
     var ids = Object.keys(visitedMarkers);
     if (ids.length > 40) { visitedMarkers[ids[0]].remove(); delete visitedMarkers[ids[0]]; }
   }
@@ -344,8 +346,35 @@
   })();
   window.addEventListener('resize', function () { if (map) map.resize(); });
 
+  // ---- Mirror mode ----
+  // Some TV WebViews draw WebGL but never show it on screen. In mirror mode every frame is
+  // copied into an ordinary 2D canvas, which those WebViews do show.
+  var mirror = null, mirrorCtx = null;
+  function drawMirror() {
+    if (!mirror || !map) return;
+    var src = map.getCanvas();
+    var w = Math.max(1, Math.round(src.clientWidth / 2)), h = Math.max(1, Math.round(src.clientHeight / 2));
+    if (mirror.width !== w || mirror.height !== h) { mirror.width = w; mirror.height = h; }
+    try { mirrorCtx.drawImage(src, 0, 0, w, h); } catch (e) { diag.lastError = 'mirror: ' + e.message; }
+  }
+  function enableMirror() {
+    if (mirror || !map) return;
+    var src = map.getCanvas();
+    mirror = document.createElement('canvas');
+    mirror.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none';
+    src.parentNode.insertBefore(mirror, src.nextSibling);
+    mirrorCtx = mirror.getContext('2d');
+    map.on('render', drawMirror);
+    diag.stage += ' (mirror)';
+    drawMirror();
+    map.triggerRepaint();
+  }
+
   // ---- API for the app ----
   window.santa = {
+    /** Called by the app when its own screenshot shows the map is not visible. */
+    mirror: function () { enableMirror(); },
+
     /**
      * lat, lng: Santa now. nextLat, nextLng, nextName: the stop he is at or heading to.
      * atStop: true while delivering. prevId/prevLat/prevLng: last stop reached, shown as a gold dot.

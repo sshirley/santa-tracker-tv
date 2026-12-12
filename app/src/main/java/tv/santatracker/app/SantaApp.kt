@@ -275,9 +275,10 @@ private fun TrackerScreen(
     onGlobeStatus: (GlobeStatus) -> Unit,
 ) {
     Box(Modifier.fillMaxSize()) {
+        var globeDiag by remember { mutableStateOf("") }
         val showGlobe = use3d && globeStatus !is GlobeStatus.Failed
         if (showGlobe) {
-            GlobeView(state, zoom3d, onGlobeStatus, Modifier.fillMaxSize())
+            GlobeView(state, zoom3d, onGlobeStatus, { globeDiag = it }, Modifier.fillMaxSize())
             // The page tries several 3D modes (up to ~2 minutes); if it never answers, use the 2D map.
             val currentStatus by rememberUpdatedState(globeStatus)
             LaunchedEffect(Unit) {
@@ -300,6 +301,10 @@ private fun TrackerScreen(
                     Text("Loading the 3D view...", color = Gold, fontSize = 18.sp)
                 use3d && globeStatus is GlobeStatus.Failed ->
                     Text("3D view unavailable (${globeStatus.reason}), showing the 2D map", color = Gold, fontSize = 18.sp)
+            }
+            // Diagnostics while testing the 3D view: WebView version, GPU, mode, tiles, errors.
+            if (use3d && globeDiag.isNotEmpty()) {
+                Text(globeDiag, color = Muted, fontSize = 14.sp, lineHeight = 17.sp)
             }
         }
 
