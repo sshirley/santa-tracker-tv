@@ -14,5 +14,20 @@ This product includes map data from Natural Earth
 (https://www.naturalearthdata.com), which is in the public domain.
   - app/src/main/assets/land.txt
 
+The route adds a stop in Kilkenny, Ireland (see customize() in tools/prepare_data.py).
+
+This product includes MapLibre GL JS (https://maplibre.org), licensed under the
+BSD 3-Clause License. Copyright (c) 2023, MapLibre contributors.
+  - app/src/main/assets/globe/maplibre-gl.js, maplibre-gl.css
+  - Full license: app/src/main/assets/globe/MAPLIBRE-LICENSE.txt
+
+The 3D view loads these online services at run time (nothing from them is bundled):
+  - Sentinel-2 cloudless 2020 by EOX IT Services GmbH (https://s2maps.eu),
+    contains modified Copernicus Sentinel data 2020. Licensed under
+    CC BY-NC-SA 4.0: free for non-commercial use with attribution.
+  - Terrain Tiles from Mapzen / AWS Open Data
+    (https://registry.opendata.aws/terrain-tiles/), see
+    https://github.com/tilezen/joerd/blob/master/docs/attribution.md
+
 This project is not affiliated with or endorsed by Google, NORAD or the
 United States Department of Defense.

@@ -67,6 +67,9 @@ fun SantaApp(tracker: Tracker, land: Land) {
     var now by remember { mutableLongStateOf(clock.now()) }
     var showDebug by remember { mutableStateOf(false) }
     var span by remember { mutableFloatStateOf(70f) }
+    var use3d by remember { mutableStateOf(true) }
+    var globeStatus by remember { mutableStateOf<GlobeStatus>(GlobeStatus.Loading) }
+    var zoom3d by remember { mutableFloatStateOf(7f) }
 
     LaunchedEffect(Unit) {
         while (true) {
@@ -94,16 +97,29 @@ fun SantaApp(tracker: Tracker, land: Land) {
                     if (showDebug || state !is SantaState.Flying || event.type != KeyEventType.KeyDown) {
                         return@onPreviewKeyEvent false
                     }
+                    val globe = use3d && globeStatus !is GlobeStatus.Failed
                     when (event.key) {
-                        Key.DirectionUp -> { span = (span / 1.5f).coerceAtLeast(12f); true }
-                        Key.DirectionDown -> { span = (span * 1.5f).coerceAtMost(360f); true }
+                        Key.DirectionUp -> {
+                            if (globe) zoom3d = (zoom3d + 0.5f).coerceAtMost(11f)
+                            else span = (span / 1.5f).coerceAtLeast(12f)
+                            true
+                        }
+                        Key.DirectionDown -> {
+                            if (globe) zoom3d = (zoom3d - 0.5f).coerceAtLeast(3f)
+                            else span = (span * 1.5f).coerceAtMost(360f)
+                            true
+                        }
                         else -> false
                     }
                 },
         ) {
             when (state) {
                 is SantaState.Countdown -> CountdownScreen(tracker, land, state)
-                is SantaState.Flying -> TrackerScreen(tracker, land, state, span)
+                is SantaState.Flying -> TrackerScreen(
+                    tracker, land, state, span,
+                    use3d = use3d, globeStatus = globeStatus, zoom3d = zoom3d,
+                    onGlobeStatus = { globeStatus = it },
+                )
                 is SantaState.Landed -> LandedScreen(land, tracker, state)
             }
 
@@ -136,7 +152,18 @@ fun SantaApp(tracker: Tracker, land: Land) {
                     )
                 } else {
                     val requester = remember { FocusRequester() }
-                    TvButton("Test clock", onClick = { showDebug = true }, modifier = Modifier.focusRequester(requester))
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        if (state is SantaState.Flying) {
+                            TvButton(
+                                if (use3d) "2D map" else "3D view",
+                                onClick = {
+                                    use3d = !use3d
+                                    if (use3d) globeStatus = GlobeStatus.Loading
+                                },
+                            )
+                        }
+                        TvButton("Test clock", onClick = { showDebug = true }, modifier = Modifier.focusRequester(requester))
+                    }
                     LaunchedEffect(Unit) {
                         withFrameNanos { }
                         runCatching { requester.requestFocus() }
@@ -231,17 +258,37 @@ private fun yourArea(tracker: Tracker, takeoffMillis: Long): String? {
 }
 
 @Composable
-private fun TrackerScreen(tracker: Tracker, land: Land, state: SantaState.Flying, span: Float) {
+private fun TrackerScreen(
+    tracker: Tracker,
+    land: Land,
+    state: SantaState.Flying,
+    span: Float,
+    use3d: Boolean,
+    globeStatus: GlobeStatus,
+    zoom3d: Float,
+    onGlobeStatus: (GlobeStatus) -> Unit,
+) {
     Box(Modifier.fillMaxSize()) {
-        WorldMap(
-            land, tracker.route, centerLat = state.lat, centerLng = state.lng, spanDegrees = span,
-            modifier = Modifier.fillMaxSize(), flying = state,
-        )
+        val showGlobe = use3d && globeStatus !is GlobeStatus.Failed
+        if (showGlobe) {
+            GlobeView(state, zoom3d, onGlobeStatus, Modifier.fillMaxSize())
+        } else {
+            WorldMap(
+                land, tracker.route, centerLat = state.lat, centerLng = state.lng, spanDegrees = span,
+                modifier = Modifier.fillMaxSize(), flying = state,
+            )
+        }
 
-        // Top-left: title and hint.
+        // Top-left: title, hint and 3D status.
         Column(Modifier.padding(horizontal = SafeHorizontal, vertical = SafeVertical)) {
             Text("Santa is on his way!", color = Snow, fontSize = 34.sp, fontWeight = FontWeight.Bold)
             Text("Up / Down to zoom", color = Muted, fontSize = 18.sp)
+            when {
+                showGlobe && globeStatus is GlobeStatus.Loading ->
+                    Text("Loading the 3D view...", color = Gold, fontSize = 18.sp)
+                use3d && globeStatus is GlobeStatus.Failed ->
+                    Text("3D view unavailable (${globeStatus.reason}), showing the 2D map", color = Gold, fontSize = 18.sp)
+            }
         }
 
         // Lower third: where Santa is and how much he has done.

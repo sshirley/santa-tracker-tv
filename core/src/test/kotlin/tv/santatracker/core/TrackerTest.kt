@@ -88,6 +88,15 @@ class TrackerTest {
         assertEquals("1 h 05 min", formatShortDuration(3_900_000))
     }
 
+    @Test fun kilkennyIsOnTheRoute() {
+        val i = route.stops.indexOfFirst { it.id == "kilkenny" }
+        assertTrue(i > 0, "Kilkenny missing")
+        assertEquals("dublin", route.stops[i - 1].id)
+        assertEquals("shannon", route.stops[i + 1].id)
+        val presents = route.stops.map { it.presents }
+        assertEquals(presents.sorted(), presents, "presents must never go down")
+    }
+
     @Test fun landLoads() {
         val land = Land.parse(File("../app/src/main/assets/land.txt").readText())
         assertTrue(land.rings.size > 100)

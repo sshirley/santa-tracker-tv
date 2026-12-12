@@ -1,4 +1,5 @@
-# Santa's route, derived from Google's open-source Santa Tracker route data.
+# Santa's route, derived from Google's open-source Santa Tracker route data,
+# with Kilkenny, Ireland added (see customize() in tools/prepare_data.py).
 # Times are seconds after takeoff (Dec 24, 10:00 UTC).
 # id	city	region	lat	lng	arrive	depart	presents	tz_offset_seconds
 takeoff	Santa's Village	North Pole	84.60000	168.00000	0	0	0	0
@@ -273,8 +274,9 @@ swansea	Swansea	Wales, United Kingdom	51.62007	-3.94337	55800	55860	5740716128	0
 liverpool	Liverpool	England, United Kingdom	53.40676	-2.99366	55920	55980	5758960278	0
 edinburgh	Edinburgh	Scotland, UK	55.95018	-3.18754	56100	56160	5765250296	0
 douglas	Douglas	Isle of Man	54.15298	-4.48579	56280	56340	5765996416	0
-dublin	Dublin	Ireland	53.34387	-6.25495	56400	56460	5779848646	0
-belfast	Belfast	Northern Ireland, UK	54.59647	-5.93012	56520	56580	5783565518	0
+belfast	Belfast	Northern Ireland, UK	54.59647	-5.93012	56360	56400	5770421403	0
+dublin	Dublin	Ireland	53.34387	-6.25495	56430	56480	5774846391	0
+kilkenny	Kilkenny	Ireland	52.65420	-7.24480	56520	56580	5779271378	0
 shannon	Shannon	Ireland	52.71074	-8.87897	56640	56700	5783696366	0
 akureyri	Akureyri	Iceland	65.68110	-18.09002	56760	56820	5783935703	0
 lajes_do_pico	Lajes Do Pico	Azores	38.47212	-28.28838	57540	57600	5784023806	-3600

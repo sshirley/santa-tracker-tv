@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- The 3D view loads satellite imagery and terrain tiles. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <!-- Runs on TVs and phones; neither leanback nor a touchscreen is required. -->
     <uses-feature
         android:name="android.software.leanback"
