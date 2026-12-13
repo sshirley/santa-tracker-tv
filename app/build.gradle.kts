@@ -13,8 +13,8 @@ android {
         // Android TV OS 11 is API 30; 26 keeps older TV boxes working too.
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "0.6.0"
+        versionCode = 7
+        versionName = "0.7.0"
         // ARM for TV boxes, x86_64 for the emulator. Keeps the APK smaller.
         ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86_64") }
     }

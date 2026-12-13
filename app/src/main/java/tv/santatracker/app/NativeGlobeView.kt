@@ -131,6 +131,7 @@ fun NativeGlobeView(
     var sleighY by remember { mutableFloatStateOf(-1000f) }
     var sleighRotation by remember { mutableFloatStateOf(0f) }
     var sleighFlip by remember { mutableStateOf(false) }
+    var sleighScale by remember { mutableFloatStateOf(1f) }
     val heading = remember { doubleArrayOf(90.0) }
     val camBearing = remember { doubleArrayOf(Double.NaN) }
     val santa = remember { doubleArrayOf(state.lat, state.lng) }
@@ -160,6 +161,7 @@ fun NativeGlobeView(
         if (flip) rot = wrap(rot - 180.0)
         sleighRotation = rot.toFloat()
         sleighFlip = flip
+        sleighScale = sleighScaleFor(m.cameraPosition.zoom)
     }
 
     val mapView = remember {
@@ -305,7 +307,8 @@ fun NativeGlobeView(
                     .graphicsLayer {
                         transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.2f, 0.75f)
                         rotationZ = sleighRotation
-                        scaleX = if (sleighFlip) -1f else 1f
+                        scaleX = if (sleighFlip) -sleighScale else sleighScale
+                        scaleY = sleighScale
                     },
             )
         }
@@ -320,6 +323,14 @@ fun NativeGlobeView(
         )
     }
 }
+
+/**
+ * How big the sleigh is drawn at a camera zoom: full size at zoom 7 (the default), growing as the
+ * camera zooms in and shrinking as it zooms out, but more gently than the map itself so it stays
+ * visible from far away and doesn't fill the screen up close.
+ */
+internal fun sleighScaleFor(zoom: Double): Float =
+    Math.pow(2.0, (zoom - 7.0) * 0.4).toFloat().coerceIn(0.3f, 2.5f)
 
 private fun findSurfaceView(view: View): SurfaceView? {
     if (view is SurfaceView) return view
